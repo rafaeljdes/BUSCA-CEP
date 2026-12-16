@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Busca de CEP</title>
+<meta name="description" content="Consulta de CEP e busca reversa por endereço usando ViaCEP, com BrasilAPI como alternativa.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@500&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:light dark;
+  --bg:light-dark(#e9eaec,#141517);
+  --panel:light-dark(#ffffff,#1d1f22);
+  --ink:light-dark(#111111,#ececec);
+  --muted:light-dark(#5d6168,#9a9ea5);
+  --line:light-dark(#d3d5d9,#2d3034);
+  --accent:#ff4f00;
+  --ok:light-dark(#1f7a3d,#4cc27a);
+  --err:light-dark(#b42318,#ff7a6b);
+  --r:12px;
+}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Geist",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+.wrap{max-width:880px;margin:0 auto;padding:clamp(28px,5vw,64px) max(16px,4vw)}
+h1{font-size:clamp(32px,5vw,44px);line-height:1.05;font-weight:600;margin:0 0 8px}
+.lead{color:var(--muted);margin:0 0 28px;max-width:60ch}
+
+.tabs{display:flex;gap:4px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);width:max-content;max-width:100%;margin-bottom:16px}
+.tabs button{appearance:none;border:0;background:none;color:var(--muted);font:500 15px "Geist",system-ui,sans-serif;padding:0 18px;height:40px;border-radius:8px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg)}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:clamp(18px,3vw,28px)}
+form{display:grid;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:end}
+.grid3{display:grid;grid-template-columns:90px minmax(0,1fr) minmax(0,1.4fr) auto;gap:12px;align-items:end}
+label{display:grid;gap:6px;font-size:14px;color:var(--muted);font-weight:500}
+input,select{font:500 16px "Geist",system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:10px;height:48px;padding:0 14px;width:100%}
+#cep{font:500 clamp(24px,4vw,32px) "Geist Mono",ui-monospace,monospace;height:64px;letter-spacing:.04em}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{appearance:none;border:0;background:var(--accent);color:#fff;font:600 16px "Geist",system-ui,sans-serif;height:48px;padding:0 22px;border-radius:10px;cursor:pointer;white-space:nowrap}
+#f-cep .btn{height:64px;padding:0 28px}
+.btn:disabled{opacity:.55;cursor:default}
+.ghost{appearance:none;background:none;border:1px solid var(--line);color:var(--ink);font:500 14px "Geist",system-ui,sans-serif;height:36px;padding:0 12px;border-radius:8px;cursor:pointer}
+.hint{font-size:14px;color:var(--muted);margin:0}
+
+.status{min-height:24px;margin:16px 0 0;font-size:15px}
+.status.err{color:var(--err)}
+.status.ok{color:var(--ok)}
+
+.result{margin-top:16px}
+.res-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.res-head strong{font:500 22px "Geist Mono",ui-monospace,monospace}
+.src{font-size:13px;color:var(--muted)}
+dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:0;border-top:1px solid var(--line)}
+dl div{padding:12px 0;border-bottom:1px solid var(--line)}
+dl div:nth-child(odd){padding-right:16px}
+dl div.full{grid-column:1/-1;padding-right:0}
+dt{font-size:13px;color:var(--muted)}
+dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
+.actions{display:flex;gap:8px;flex-wrap:wrap}
+
+.list{display:grid;gap:0;margin-top:8px;border-top:1px solid var(--line)}
+.item{display:grid;grid-template-columns:110px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}
+.item code{font:500 15px "Geist Mono",ui-monospace,monospace}
+.item span{overflow-wrap:anywhere}
+.item small{display:block;color:var(--muted);font-size:13px}
+
+h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.foot{margin-top:40px;font-size:13px;color:var(--muted)}
+.foot a{color:inherit}
+[hidden]{display:none!important}
+
+@media(max-width:640px){
+  .grid3{grid-template-columns:90px minmax(0,1fr)}
+  .grid3 .wide,.grid3 .btn{grid-column:1/-1}
+  dl{grid-template-columns:minmax(0,1fr)}
+  dl div:nth-child(odd){padding-right:0}
+  .item{grid-template-columns:minmax(0,1fr) auto}
+  .item code{grid-column:1/-1}
+}
+@media(max-width:420px){
+  .row{grid-template-columns:minmax(0,1fr)}
+  #f-cep .btn{height:52px}
+}
+@media(prefers-reduced-motion:no-preference){.btn,.ghost,.tabs button{transition:background .15s,color .15s,opacity .15s}}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Busca de CEP</h1>
+  <p class="lead">Digite um CEP para ver o endereço completo, ou faça a busca reversa a partir de UF, cidade e rua.</p>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="t-cep" aria-selected="true" aria-controls="p-cep">Por CEP</button>
+    <button type="button" role="tab" id="t-end" aria-selected="false" aria-controls="p-end">Por endereço</button>
+  </div>
+
+  <section class="card" id="p-cep" role="tabpanel" aria-labelledby="t-cep">
+    <form id="f-cep" novalidate>
+      <div class="row">
+        <label for="cep">CEP
+          <input id="cep" name="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" maxlength="9" autofocus>
+        </label>
+        <button class="btn" type="submit" id="b-cep">Buscar</button>
+      </div>
+      <p class="hint">A busca começa sozinha quando os 8 dígitos são digitados.</p>
+    </form>
+    <p class="status" id="s-cep" role="status" aria-live="polite"></p>
+    <div class="result" id="r-cep" hidden></div>
+  </section>
+
+  <section class="card" id="p-end" role="tabpanel" aria-labelledby="t-end" hidden>
+    <form id="f-end" novalidate>
+      <div class="grid3">
+        <label for="uf">UF
+          <select id="uf" name="uf"></select>
+        </label>
+        <label for="cidade">Cidade
+          <input id="cidade" name="cidade" list="cidades" placeholder="Carregando cidades…" autocomplete="off">
+          <datalist id="cidades"></datalist>
+        </label>
+        <label for="rua" class="wide">Rua
+          <input id="rua" name="rua" placeholder="Avenida Paulista" autocomplete="address-line1">
+        </label>
+        <button class="btn" type="submit" id="b-end">Buscar</button>
+      </div>
+      <p class="hint" id="h-end">Escolha a cidade na lista do estado. A rua precisa de pelo menos 3 letras. Mostra até 50 resultados.</p>
+    </form>
+    <p class="status" id="s-end" role="status" aria-live="polite"></p>
+    <div class="list" id="r-end" hidden></div>
+  </section>
+
+  <h2 id="h-hist" hidden>Últimas buscas <button type="button" class="ghost" id="clr">Limpar</button></h2>
+  <div class="list" id="hist" hidden></div>
+
+  <p class="foot">Dados de <a href="https://viacep.com.br" target="_blank" rel="noopener">ViaCEP</a> e municípios do <a href="https://servicodados.ibge.gov.br/api/docs/localidades" target="_blank" rel="noopener">IBGE</a>, com <a href="https://brasilapi.com.br" target="_blank" rel="noopener">BrasilAPI</a> como alternativa quando o primeiro não responde.</p>
+</main>
+
+<script>
+{
+  const UFS = ["AC","AL","AP","AM","BA","CE","DF","ES","GO","MA","MT","MS","MG","PA","PB","PR","PE","PI","RJ","RN","RS","RO","RR","SC","SP","SE","TO"];
+  const KEY = "busca-cep:hist";
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  const digits = s => String(s).replace(/\D/g, "").slice(0, 8);
+  const fmt = d => d.length > 5 ? d.slice(0, 5) + "-" + d.slice(5) : d;
+
+  const cepIn = $("cep"), sCep = $("s-cep"), rCep = $("r-cep"), bCep = $("b-cep");
+  const sEnd = $("s-end"), rEnd = $("r-end"), bEnd = $("b-end");
+  let ctrl = null, lastCep = "";
+
+  $("uf").innerHTML = UFS.map(u => `<option${u === "SP" ? " selected" : ""}>${u}</option>`).join("");
+
+  /* ---------- abas ---------- */
+  const tabs = [["t-cep", "p-cep"], ["t-end", "p-end"]];
+  const show = id => {
+    for (const [t, p] of tabs) {
+      const on = t === id;
+      $(t).setAttribute("aria-selected", on);
+      $(p).hidden = !on;
+    }
+    (id === "t-cep" ? cepIn : $("cidade")).focus();
+  };
+  for (const [t] of tabs) $(t).addEventListener("click", () => show(t));
+
+  /* ---------- rede ---------- */
+  const getJSON = async (url, signal) => {
+    const r = await fetch(url, { signal });
+    if (r.status === 404) return { notFound: true };
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    return r.json();
+  };
+  const timeout = (ms, outer) => {
+    const c = new AbortController();
+    const t = setTimeout(() => c.abort(), ms);
+    outer?.addEventListener("abort", () => c.abort());
+    return { signal: c.signal, done: () => clearTimeout(t) };
+  };
+
+  const viaCep = async (cep, outer) => {
+    const t = timeout(6000, outer);
+    try {
+      const j = await getJSON(`https://viacep.com.br/ws/${cep}/json/`, t.signal);
+      if (j.notFound || j.erro) return null;
+      return { cep: j.cep, logradouro: j.logradouro, complemento: j.complemento, bairro: j.bairro, cidade: j.localidade, uf: j.uf, estado: j.estado, ibge: j.ibge, ddd: j.ddd, fonte: "ViaCEP" };
+    } finally { t.done(); }
+  };
+  const brasilApi = async (cep, outer) => {
+    const t = timeout(8000, outer);
+    try {
+      const j = await getJSON(`https://brasilapi.com.br/api/cep/v1/${cep}`, t.signal);
+      if (j.notFound) return null;
+      return { cep: fmt(j.cep), logradouro: j.street, complemento: "", bairro: j.neighborhood, cidade: j.city, uf: j.state, estado: "", ibge: "", ddd: "", fonte: "BrasilAPI" };
+    } finally { t.done(); }
+  };
+
+  const lookup = async (cep, signal) => {
+    try {
+      return await viaCep(cep, signal);
+    } catch (e) {
+      if (signal.aborted) throw e;
+      return brasilApi(cep, signal);
+    }
+  };
+
+  /* ---------- busca por CEP ---------- */
+  const status = (el, msg, kind) => { el.textContent = msg; el.className = "status" + (kind ? " " + kind : ""); };
+
+  const render = a => {
+    const fields = [
+      ["Logradouro", a.logradouro, true],
+      ["Complemento", a.complemento, true],
+      ["Bairro", a.bairro],
+      ["Cidade", a.cidade],
+      ["UF", a.estado ? `${a.uf} · ${a.estado}` : a.uf],
+      ["DDD", a.ddd],
+      ["Código IBGE", a.ibge]
+    ].filter(([, v]) => v);
+    rCep.innerHTML = `
+      <div class="res-head">
+        <div><strong>${esc(a.cep)}</strong><div class="src">Fonte: ${esc(a.fonte)}</div></div>
+        <div class="actions">
+          <button type="button" class="ghost" id="cp-end">Copiar endereço</button>
+          <button type="button" class="ghost" id="cp-json">Copiar JSON</button>
+        </div>
+      </div>
+      <dl>${fields.map(([k, v, full]) => `<div${full ? ' class="full"' : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
+    rCep.hidden = false;
+    $("cp-end").addEventListener("click", e => copy(e.target, oneLine(a)));
+    $("cp-json").addEventListener("click", e => copy(e.target, JSON.stringify(a, null, 2)));
+  };
+
+  const oneLine = a => [a.logradouro, a.complemento, a.bairro, a.cidade && a.uf ? `${a.cidade}/${a.uf}` : a.cidade, a.cep].filter(Boolean).join(", ");
+
+  const copy = async (btn, text) => {
+    const label = btn.textContent;
+    try { await navigator.clipboard.writeText(text); btn.textContent = "Copiado"; }
+    catch { btn.textContent = "Não foi possível copiar"; }
+    setTimeout(() => { btn.textContent = label; }, 1600);
+  };
+
+  const searchCep = async raw => {
+    const cep = digits(raw);
+    if (cep.length !== 8) { status(sCep, "O CEP precisa ter 8 dígitos.", "err"); rCep.hidden = true; return; }
+    if (/^(\d)\1{7}$/.test(cep)) { status(sCep, "Esse CEP não é válido.", "err"); rCep.hidden = true; return; }
+    ctrl?.abort();
+    ctrl = new AbortController();
+    const my = ctrl;
+    lastCep = cep;
+    bCep.disabled = true;
+    status(sCep, "Buscando…");
+    try {
+      const a = await lookup(cep, my.signal);
+      if (my !== ctrl) return;
+      if (!a) { status(sCep, `CEP ${fmt(cep)} não encontrado.`, "err"); rCep.hidden = true; return; }
+      status(sCep, "");
+      render(a);
+      remember(a);
+    } catch (e) {
+      if (my.signal.aborted && my !== ctrl) return;
+      status(sCep, "Não foi possível consultar agora. Verifique sua conexão e tente de novo.", "err");
+      rCep.hidden = true;
+    } finally {
+      if (my === ctrl) bCep.disabled = false;
+    }
+  };
+
+  cepIn.addEventListener("input", () => {
+    const d = digits(cepIn.value);
+    cepIn.value = fmt(d);
+    if (d.length === 8 && d !== lastCep) searchCep(d);
+    if (d.length < 8) lastCep = "";
+  });
+  $("f-cep").addEventListener("submit", e => { e.preventDefault(); lastCep = ""; searchCep(cepIn.value); });
+
+  /* ---------- cidades por UF ---------- */
+  const cidIn = $("cidade"), cache = {};
+  let cities = [], cityReq = 0;
+  const norm = s => String(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const LOW = new Set(["de", "da", "do", "das", "dos", "e", "d'"]);
+  const title = s => s.toLowerCase().split(" ").map((w, i) => i && LOW.has(w) ? w : w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+
+  const fetchCities = async uf => {
+    const t = timeout(8000);
+    try {
+      const j = await getJSON(`https://servicodados.ibge.gov.br/api/v1/localidades/estados/${uf}/municipios?orderBy=nome`, t.signal);
+      if (Array.isArray(j) && j.length) return j.map(c => c.nome);
+      throw new Error("vazio");
+    } catch {
+      const j = await getJSON(`https://brasilapi.com.br/api/ibge/municipios/v1/${uf}`);
+      if (!Array.isArray(j) || !j.length) throw new Error("vazio");
+      return j.map(c => title(c.nome)).sort((a, b) => a.localeCompare(b, "pt-BR"));
+    } finally { t.done(); }
+  };
+
+  const loadCities = async uf => {
+    const my = ++cityReq;
+    cities = [];
+    cidIn.value = "";
+    $("cidades").innerHTML = "";
+    cidIn.placeholder = "Carregando cidades…";
+    try {
+      const list = cache[uf] ||= await fetchCities(uf);
+      if (my !== cityReq) return;
+      cities = list;
+      $("cidades").innerHTML = list.map(n => `<option value="${esc(n)}"></option>`).join("");
+      cidIn.placeholder = `${list.length} cidades em ${uf}`;
+    } catch {
+      delete cache[uf];
+      if (my !== cityReq) return;
+      cidIn.placeholder = "Digite a cidade";
+    }
+  };
+  $("uf").addEventListener("change", e => loadCities(e.target.value));
+
+  /* ---------- busca por endereço ---------- */
+  $("f-end").addEventListener("submit", async e => {
+    e.preventDefault();
+    const uf = $("uf").value, rua = $("rua").value.trim();
+    let cidade = cidIn.value.trim();
+    if (cities.length) {
+      const hit = cities.find(n => norm(n) === norm(cidade));
+      if (!hit) { status(sEnd, `Escolha uma cidade da lista de ${uf}.`, "err"); rEnd.hidden = true; cidIn.focus(); return; }
+      cidIn.value = cidade = hit;
+    }
+    if (cidade.length < 3 || rua.length < 3) { status(sEnd, "Preencha cidade e rua com pelo menos 3 letras.", "err"); rEnd.hidden = true; return; }
+    bEnd.disabled = true;
+    status(sEnd, "Buscando…");
+    const t = timeout(8000);
+    try {
+      const url = `https://viacep.com.br/ws/${uf}/${encodeURIComponent(cidade)}/${encodeURIComponent(rua)}/json/`;
+      const j = await getJSON(url, t.signal);
+      const list = Array.isArray(j) ? j : [];
+      if (!list.length) { status(sEnd, "Nenhum endereço encontrado.", "err"); rEnd.hidden = true; return; }
+      status(sEnd, list.length === 1 ? "1 resultado." : `${list.length} resultados.`, "ok");
+      rEnd.innerHTML = list.map(a => `
+        <div class="item">
+          <code>${esc(a.cep)}</code>
+          <span>${esc(a.logradouro)}${a.complemento ? `, ${esc(a.complemento)}` : ""}<small>${esc(a.bairro)} · ${esc(a.localidade)}/${esc(a.uf)}</small></span>
+          <button type="button" class="ghost" data-cep="${esc(a.cep)}">Abrir</button>
+        </div>`).join("");
+      rEnd.hidden = false;
+    } catch {
+      status(sEnd, "Não foi possível consultar agora. Verifique sua conexão e tente de novo.", "err");
+      rEnd.hidden = true;
+    } finally {
+      t.done();
+      bEnd.disabled = false;
+    }
+  });
+
+  const openCep = cep => { show("t-cep"); cepIn.value = fmt(digits(cep)); lastCep = ""; searchCep(cep); };
+  rEnd.addEventListener("click", e => { const b = e.target.closest("[data-cep]"); if (b) openCep(b.dataset.cep); });
+
+  /* ---------- histórico ---------- */
+  const load = () => { try { return JSON.parse(localStorage.getItem(KEY)) || []; } catch { return []; } };
+  const save = h => { try { localStorage.setItem(KEY, JSON.stringify(h)); } catch {} };
+  const drawHist = () => {
+    const h = load();
+    $("h-hist").hidden = $("hist").hidden = !h.length;
+    $("hist").innerHTML = h.map(a => `
+      <div class="item">
+        <code>${esc(a.cep)}</code>
+        <span>${esc(a.logradouro || "Sem logradouro")}<small>${esc(a.bairro)}${a.bairro ? " · " : ""}${esc(a.cidade)}/${esc(a.uf)}</small></span>
+        <button type="button" class="ghost" data-cep="${esc(a.cep)}">Abrir</button>
+      </div>`).join("");
+  };
+  const remember = a => {
+    const h = load().filter(x => x.cep !== a.cep);
+    h.unshift({ cep: a.cep, logradouro: a.logradouro, bairro: a.bairro, cidade: a.cidade, uf: a.uf });
+    save(h.slice(0, 8));
+    drawHist();
+  };
+  $("hist").addEventListener("click", e => { const b = e.target.closest("[data-cep]"); if (b) openCep(b.dataset.cep); });
+  $("clr").addEventListener("click", () => { save([]); drawHist(); });
+
+  drawHist();
+  loadCities($("uf").value);
+}
+</script>
+</body>
+</html>
