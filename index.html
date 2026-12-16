@@ -48,7 +48,8 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 .ghost{appearance:none;background:none;border:1px solid var(--line);color:var(--ink);font:500 14px "Geist",system-ui,sans-serif;height:36px;padding:0 12px;border-radius:8px;cursor:pointer}
 .hint{font-size:14px;color:var(--muted);margin:0}
 
-.status{min-height:24px;margin:16px 0 0;font-size:15px}
+.status{margin:16px 0 0;font-size:15px}
+.status:empty{display:none}
 .status.err{color:var(--err)}
 .status.ok{color:var(--ok)}
 
@@ -59,7 +60,7 @@ input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid 
 dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;margin:0;border-top:1px solid var(--line)}
 dl div{padding:12px 0;border-bottom:1px solid var(--line)}
 dl div:nth-child(odd){padding-right:16px}
-dl div.full{grid-column:1/-1;padding-right:0}
+dl div.full,dl div:last-child:nth-child(odd){grid-column:1/-1;padding-right:0}
 dt{font-size:13px;color:var(--muted)}
 dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
@@ -71,6 +72,30 @@ dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
 .item small{display:block;color:var(--muted);font-size:13px}
 
 h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+.ghost.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.ghost.warn{color:var(--err);border-color:currentColor}
+.tabs b{font-weight:600;margin-left:6px;padding:0 7px;border-radius:999px;background:var(--accent);color:#fff;font-size:13px}
+.rel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:16px}
+.rel-head p{margin:0;color:var(--muted);font-size:14px}
+.rel-head strong{display:block;color:var(--ink);font-size:20px}
+.tbl{overflow-x:auto;border-top:1px solid var(--line)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap}
+td.cep{font:500 15px "Geist Mono",ui-monospace,monospace;white-space:nowrap}
+td.x{text-align:right;padding-right:0;width:1%}
+td small{display:block;color:var(--muted);font-size:13px}
+.empty{color:var(--muted);margin:0;padding:24px 0;text-align:center}
+.print-only{display:none}
+@media print{
+  :root{color-scheme:light}
+  body{background:#fff;color:#000}
+  .wrap{padding:0;max-width:none}
+  .wrap>*:not(#p-rel),.no-print,td.x,th.x{display:none!important}
+  #p-rel{display:block!important;border:0;padding:0}
+  .print-only{display:block}
+  th,td{border-color:#bbb;color:#000}
+}
 .foot{margin-top:40px;font-size:13px;color:var(--muted)}
 .foot a{color:inherit}
 [hidden]{display:none!important}
@@ -98,6 +123,7 @@ h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content
   <div class="tabs" role="tablist">
     <button type="button" role="tab" id="t-cep" aria-selected="true" aria-controls="p-cep">Por CEP</button>
     <button type="button" role="tab" id="t-end" aria-selected="false" aria-controls="p-end">Por endereço</button>
+    <button type="button" role="tab" id="t-rel" aria-selected="false" aria-controls="p-rel">Relatório<b id="n-rel" hidden></b></button>
   </div>
 
   <section class="card" id="p-cep" role="tabpanel" aria-labelledby="t-cep">
@@ -135,6 +161,21 @@ h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content
     <div class="list" id="r-end" hidden></div>
   </section>
 
+  <section class="card" id="p-rel" role="tabpanel" aria-labelledby="t-rel" hidden>
+    <div class="print-only"><h1>CEPs confirmados</h1></div>
+    <div class="rel-head">
+      <p id="rel-sum"></p>
+      <div class="actions no-print">
+        <button type="button" class="ghost" id="rel-csv">Baixar CSV</button>
+        <button type="button" class="ghost" id="rel-copy">Copiar tabela</button>
+        <button type="button" class="ghost" id="rel-print">Imprimir / PDF</button>
+        <button type="button" class="ghost warn" id="rel-clr">Limpar tudo</button>
+      </div>
+    </div>
+    <div class="tbl" id="rel-tbl"></div>
+    <p class="hint no-print" id="rel-hint">A lista fica salva neste navegador. Para levar a outro computador, baixe o CSV.</p>
+  </section>
+
   <h2 id="h-hist" hidden>Últimas buscas <button type="button" class="ghost" id="clr">Limpar</button></h2>
   <div class="list" id="hist" hidden></div>
 
@@ -152,19 +193,20 @@ h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content
 
   const cepIn = $("cep"), sCep = $("s-cep"), rCep = $("r-cep"), bCep = $("b-cep");
   const sEnd = $("s-end"), rEnd = $("r-end"), bEnd = $("b-end");
-  let ctrl = null, lastCep = "";
+  let ctrl = null, lastCep = "", paintOk = null;
 
   $("uf").innerHTML = UFS.map(u => `<option${u === "SP" ? " selected" : ""}>${u}</option>`).join("");
 
   /* ---------- abas ---------- */
-  const tabs = [["t-cep", "p-cep"], ["t-end", "p-end"]];
+  const tabs = [["t-cep", "p-cep"], ["t-end", "p-end"], ["t-rel", "p-rel"]];
   const show = id => {
     for (const [t, p] of tabs) {
       const on = t === id;
       $(t).setAttribute("aria-selected", on);
       $(p).hidden = !on;
     }
-    (id === "t-cep" ? cepIn : $("cidade")).focus();
+    if (id === "t-cep") cepIn.focus();
+    else if (id === "t-end") $("cidade").focus();
   };
   for (const [t] of tabs) $(t).addEventListener("click", () => show(t));
 
@@ -225,12 +267,18 @@ h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content
       <div class="res-head">
         <div><strong>${esc(a.cep)}</strong><div class="src">Fonte: ${esc(a.fonte)}</div></div>
         <div class="actions">
+          <button type="button" class="ghost" id="ok-cep"></button>
           <button type="button" class="ghost" id="cp-end">Copiar endereço</button>
           <button type="button" class="ghost" id="cp-json">Copiar JSON</button>
         </div>
       </div>
       <dl>${fields.map(([k, v, full]) => `<div${full ? ' class="full"' : ""}><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>`;
     rCep.hidden = false;
+    const okBtn = $("ok-cep");
+    const paint = () => { const on = isOk(a.cep); okBtn.textContent = on ? "Confirmado" : "Confirmar CEP"; okBtn.classList.toggle("on", on); okBtn.setAttribute("aria-pressed", on); };
+    okBtn.addEventListener("click", () => { toggleOk(a); paint(); });
+    paintOk = paint;
+    paint();
     $("cp-end").addEventListener("click", e => copy(e.target, oneLine(a)));
     $("cp-json").addEventListener("click", e => copy(e.target, JSON.stringify(a, null, 2)));
   };
@@ -379,6 +427,86 @@ h2{font-size:18px;font-weight:600;margin:32px 0 8px;display:flex;justify-content
   $("hist").addEventListener("click", e => { const b = e.target.closest("[data-cep]"); if (b) openCep(b.dataset.cep); });
   $("clr").addEventListener("click", () => { save([]); drawHist(); });
 
+  /* ---------- relatório de confirmados ---------- */
+  const OK = "busca-cep:confirmados";
+  const loadOk = () => { try { return JSON.parse(localStorage.getItem(OK)) || []; } catch { return []; } };
+  const saveOk = l => { try { localStorage.setItem(OK, JSON.stringify(l)); } catch {} };
+  const isOk = cep => loadOk().some(x => x.cep === cep);
+  const stamp = () => {
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    return `${p(d.getDate())}/${p(d.getMonth() + 1)}/${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  };
+  const toggleOk = a => {
+    const l = loadOk();
+    if (l.some(x => x.cep === a.cep)) saveOk(l.filter(x => x.cep !== a.cep));
+    else saveOk([...l, { cep: a.cep, logradouro: a.logradouro || "", complemento: a.complemento || "", bairro: a.bairro || "", cidade: a.cidade || "", uf: a.uf || "", ibge: a.ibge || "", ddd: a.ddd || "", em: stamp() }]);
+    drawRel();
+  };
+
+  const COLS = [["CEP", "cep"], ["Logradouro", "logradouro"], ["Complemento", "complemento"], ["Bairro", "bairro"], ["Cidade", "cidade"], ["UF", "uf"], ["DDD", "ddd"], ["Código IBGE", "ibge"], ["Confirmado em", "em"]];
+  const sorted = () => loadOk().sort((x, y) => x.cep.localeCompare(y.cep));
+
+  const drawRel = () => {
+    const l = sorted();
+    $("n-rel").textContent = l.length;
+    $("n-rel").hidden = !l.length;
+    for (const id of ["rel-csv", "rel-copy", "rel-print", "rel-clr"]) $(id).disabled = !l.length;
+    resetClr();
+    const ufs = new Set(l.map(x => x.uf)).size;
+    $("rel-sum").innerHTML = l.length
+      ? `<strong>${l.length} ${l.length === 1 ? "CEP confirmado" : "CEPs confirmados"}</strong>${ufs} ${ufs === 1 ? "estado" : "estados"} · gerado em ${esc(stamp())}`
+      : `<strong>Nenhum CEP confirmado</strong>Busque um CEP e use o botão Confirmar CEP.`;
+    $("rel-tbl").innerHTML = l.length ? `
+      <table>
+        <thead><tr><th>CEP</th><th>Endereço</th><th>Cidade/UF</th><th>Confirmado em</th><th class="x"></th></tr></thead>
+        <tbody>${l.map(a => `
+          <tr>
+            <td class="cep">${esc(a.cep)}</td>
+            <td>${esc(a.logradouro || "Sem logradouro")}${a.complemento ? `, ${esc(a.complemento)}` : ""}<small>${esc(a.bairro)}</small></td>
+            <td>${esc(a.cidade)}/${esc(a.uf)}</td>
+            <td>${esc(a.em)}</td>
+            <td class="x"><button type="button" class="ghost" data-rm="${esc(a.cep)}">Remover</button></td>
+          </tr>`).join("")}
+        </tbody>
+      </table>` : `<p class="empty">Os CEPs que você confirmar aparecem aqui.</p>`;
+  };
+
+  $("rel-tbl").addEventListener("click", e => {
+    const b = e.target.closest("[data-rm]");
+    if (!b) return;
+    saveOk(loadOk().filter(x => x.cep !== b.dataset.rm));
+    drawRel();
+    paintOk?.();
+  });
+
+  const cell = v => /[";\n]/.test(v) ? `"${String(v).replace(/"/g, '""')}"` : v;
+  $("rel-csv").addEventListener("click", () => {
+    const rows = [COLS.map(c => c[0]), ...sorted().map(a => COLS.map(([, k]) => a[k] ?? ""))];
+    const csv = "\ufeff" + rows.map(r => r.map(cell).join(";")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    const d = new Date(), p = n => String(n).padStart(2, "0");
+    const link = Object.assign(document.createElement("a"), { href: url, download: `ceps-confirmados-${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}.csv` });
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+  $("rel-copy").addEventListener("click", e => {
+    const rows = [COLS.map(c => c[0]), ...sorted().map(a => COLS.map(([, k]) => String(a[k] ?? "").replace(/\t/g, " ")))];
+    copy(e.target, rows.map(r => r.join("\t")).join("\n"));
+  });
+  $("rel-print").addEventListener("click", () => window.print());
+
+  let clrArmed = null;
+  const resetClr = () => { clearTimeout(clrArmed); clrArmed = null; $("rel-clr").textContent = "Limpar tudo"; };
+  $("rel-clr").addEventListener("click", () => {
+    if (!clrArmed) { $("rel-clr").textContent = "Clique de novo para apagar"; clrArmed = setTimeout(resetClr, 4000); return; }
+    saveOk([]);
+    drawRel();
+    paintOk?.();
+  });
+
+  drawRel();
   drawHist();
   loadCities($("uf").value);
 }
